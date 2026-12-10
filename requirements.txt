@@ -1,4 +1,4 @@
 -r backend/requirements.txt
-ansible==14.6.0
+ansible==14.7.0
 infisicalsdk==1.4.1
 pre-commit==4.7.0
