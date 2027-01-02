@@ -52,14 +52,35 @@
       - "--exclude=*.pyc"
   register: _backend_sync
 
+# The container user writes config.json in place; the data directory itself
+# stays with the deploy user (it is also the image build context, synced over
+# ssh), so the directory is not writable for the container.
+- name: Require a configured encryption key
+  ansible.builtin.assert:
+    that: transmission_ui_config_encryption_key | length > 0
+    fail_msg: >-
+      transmission_ui_config_encryption_key is empty: the backend would then
+      create .config.key next to config.json, and the container user cannot
+      write to the data directory.
+
 - name: Template initial config.json (skipped if file already exists)
   ansible.builtin.template:
     src: config.json.j2
     dest: "{{ transmission_ui_app_dir }}/config.json"
     mode: '0600'
-    owner: "{{ ansible_user }}"
-    group: "{{ ansible_user }}"
+    owner: "{{ transmission_ui_config_api_uid }}"
+    group: "{{ transmission_ui_config_api_uid }}"
     force: no
+  become: yes
+
+# Also hands an existing config.json (created by the deploy user or by the
+# former root container) over to the container user.
+- name: Give config.json to the config API user
+  ansible.builtin.file:
+    path: "{{ transmission_ui_app_dir }}/config.json"
+    mode: '0600'
+    owner: "{{ transmission_ui_config_api_uid }}"
+    group: "{{ transmission_ui_config_api_uid }}"
   become: yes
 
 - name: Build config-api Docker image
@@ -80,6 +101,10 @@
     state: started
     restart_policy: unless-stopped
     recreate: "{{ _backend_sync.changed }}"
+    cap_drop: "{{ transmission_ui_config_api_cap_drop }}"
+    security_opts: "{{ transmission_ui_config_api_security_opts }}"
+    read_only: "{{ transmission_ui_config_api_read_only }}"
+    tmpfs: "{{ transmission_ui_config_api_tmpfs }}"
     networks:
       - name: "{{ docker_network }}"
     mounts:
