@@ -135,6 +135,15 @@ The playbook:
 
 Access is restricted to the LAN (`transmission_ui_local_networks`, `allow`/`deny` in nginx): the config API returns the Transmission RPC password in plain text.
 
+### Container hardening
+
+The config-api container runs as the image's fixed non-root user (UID `10001`, `backend/Dockerfile`; `transmission_ui_config_api_uid` must match) with `cap_drop: [ALL]`, `no-new-privileges:true` and a read-only root filesystem (`transmission_ui_config_api_cap_drop`, `_security_opts`, `_read_only`, `_tmpfs`).
+
+- **`config.json` belongs to UID 10001 (`0600`):** the service reads and rewrites it in place, and the role hands an existing file over to that user on every run (it used to belong to the deploy user or, after a save, to the former root container). The deploy user can no longer read it; the role reads it with `become`.
+- **The data directory stays with the deploy user:** it is also the image build context (`backend/` is synced into it over ssh), so it is not writable for the container. That is enough as long as `transmission_ui_config_encryption_key` is set; with an empty key the backend would create `.config.key` next to `config.json` and fail (a test showed the container exits), so the role refuses to run with an empty key.
+- `/tmp` is a 16 MB `noexec` tmpfs as a precaution; the service writes nothing there, and a smoke test in throwaway containers (this image, a bind-mounted `config.json` owned by UID 10001, the same flags) read and saved the configuration with and without it.
+- No other exceptions: no capability is added back.
+
 ## Project structure
 
 ```

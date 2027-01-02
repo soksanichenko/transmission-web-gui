@@ -6,6 +6,18 @@ transmission_ui_config_api_image: 'transmission-ui-config-api'
 # Must match the uvicorn port in backend/Dockerfile
 transmission_ui_config_api_port: 8081
 
+# Container hardening: the config API runs as the image's fixed non-root user
+# (UID 10001, must match backend/Dockerfile) and needs no capability. The only
+# file it writes is config.json, which this user owns on the host.
+transmission_ui_config_api_uid: 10001
+transmission_ui_config_api_cap_drop:
+  - ALL
+transmission_ui_config_api_security_opts:
+  - no-new-privileges:true
+transmission_ui_config_api_read_only: true
+transmission_ui_config_api_tmpfs:
+  - /tmp:rw,noexec,nosuid,size=16m
+
 # Connection settings written to the initial config.json (not overwritten after first deploy)
 transmission_ui_rpc_url: '/transmission/rpc'
 transmission_ui_rpc_username: ''
